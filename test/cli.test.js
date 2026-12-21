@@ -45,3 +45,12 @@ test('CLI emits parseable JSON with --json', () => {
   assert.ok(Array.isArray(parsed.analogies));
   assert.ok(parsed.architecture.components.length >= 3);
 });
+
+test('an exited server falls back to local results', () => {
+  const result = spawnSync(process.execPath, [cliPath, '--json', 'Coordinate distributed tasks'], {
+    cwd: repoRoot, encoding: 'utf8', timeout: 3000,
+    env: { ...process.env, CRYSTALMAZE_MCP_SERVER: join(repoRoot, 'package.json') },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(JSON.parse(result.stdout).architecture);
+});
