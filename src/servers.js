@@ -109,16 +109,24 @@ export async function fetchServerAnalogies(problem, options = {}) {
     return null;
   } finally {
     clearTimeout(timeout);
-    child.kill();
+    if (child.exitCode === null && child.signalCode === null) {
+      const force = setTimeout(() => child.kill('SIGKILL'), 500);
+      child.once('exit', () => clearTimeout(force));
+      child.kill();
+    }
   }
 }
 
-export function applyServerResult(result, server) {
+export function applyServerResult(result, server, domains = []) {
   if (!server || !Array.isArray(server.analogies) || server.analogies.length === 0) {
     return result;
   }
 
-  result.analogies = server.analogies.map((analogy) => ({
+  const wanted = new Set(domains.map(domain => domain.toLowerCase()));
+  const matches = server.analogies.filter(a => typeof a?.source_domain === 'string' &&
+    typeof a.structural_match === 'string' && (!wanted.size || wanted.has(a.source_domain.toLowerCase())));
+  if (!matches.length) return result;
+  result.analogies = matches.map((analogy) => ({
     domain: analogy.source_domain,
     sourcePattern: analogy.structural_match,
     mapping: Object.fromEntries(
@@ -128,7 +136,8 @@ export function applyServerResult(result, server) {
     confidence: analogy.confidence,
   }));
 
-  const best = server.best_analogy;
+  const best = matches.some(a => a.source_domain === server.best_analogy?.domain)
+    ? server.best_analogy : null;
   result.serverBacked = true;
   result.serverEvidence = {
     keyTerms: server.extracted_structure?.key_terms || [],
@@ -136,21 +145,21 @@ export function applyServerResult(result, server) {
     abstractionLevel: server.abstraction_level,
   };
 
-  if (best) {
-    result.architecture.name = `${best.domain} transfer`;
-    result.architecture.summary = best.suggested_approach || best.rationale || '';
-    result.architecture.borrowedPatterns = result.analogies.map((a) => a.sourcePattern);
-  }
-
-  if (typeof best?.confidence === 'number') {
-    result.consensusReport.confidence = best.confidence;
-    result.consensusReport.confidenceSource = 'computed by analogy_synthesizer';
-  }
-
-  result.consensusReport.recommendations = [
-    'This proposal came from the live analogy_synthesizer, not the built-in catalog.',
-    ...(result.consensusReport.recommendations || []),
-  ];
-
+  const primary = result.analogies.find(a => a.domain === best?.domain) || result.analogies[0];
+  result.architecture = {
+    name: `${primary.domain} transfer`,
+    summary: best?.suggested_approach || best?.rationale || primary.architectureMove,
+    borrowedPatterns: result.analogies.map(a => a.sourcePattern),
+    components: Object.values(primary.mapping),
+    dataFlow: result.analogies.map(a => a.architectureMove),
+  };
+  const confidence = best?.confidence ?? primary.confidence;
+  result.consensusReport = {
+    confidence: Number.isFinite(confidence) ? confidence : null,
+    confidenceSource: Number.isFinite(confidence) ? 'analogy_synthesizer' : 'not reported',
+    strengths: result.analogies.map(a => a.sourcePattern),
+    weaknesses: ['Live suggestions have not been independently validated.'],
+    recommendations: [primary.architectureMove],
+  };
   return result;
 }

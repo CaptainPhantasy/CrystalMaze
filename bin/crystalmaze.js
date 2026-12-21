@@ -73,7 +73,7 @@ async function main() {
     const server = await fetchServerAnalogies(options.problem, {
       maxResults: options.domains.length > 0 ? 4 : 3,
     });
-    result = applyServerResult(result, server);
+    result = applyServerResult(result, server, options.domains);
   }
 
   if (options.json) {
