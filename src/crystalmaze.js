@@ -324,7 +324,7 @@ export function formatMarkdownReport(result) {
     '',
     '## Consensus Review',
     '',
-    `Confidence: ${Math.round(result.consensusReport.confidence * 100)}%`,
+    result.consensusReport.confidence === null ? 'Confidence: not reported' : `Confidence: ${Math.round(result.consensusReport.confidence * 100)}%`,
     '',
     'Strengths:',
     formatList(result.consensusReport.strengths),

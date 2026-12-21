@@ -54,3 +54,17 @@ test('an exited server falls back to local results', () => {
   assert.equal(result.status, 0, result.stderr);
   assert.ok(JSON.parse(result.stdout).architecture);
 });
+
+test('live suggestions respect domain and replace unrelated local details', async () => {
+  const { applyServerResult } = await import('../src/servers.js');
+  const live = { analogies: ['biology', 'economics'].map(source_domain => ({
+    source_domain, structural_match: source_domain, transferable_insights: ['test move'],
+  })), best_analogy: { domain: 'economics', suggested_approach: 'price' } };
+  const local = { architecture: { components: ['ledger'] }, consensusReport: { confidence: 1 } };
+  assert.equal(applyServerResult(local, live, ['physics']), local);
+  const result = applyServerResult(local, live, ['Biology']);
+  assert.deepEqual(result.analogies.map(a => a.domain), ['biology']);
+  assert.equal(result.architecture.summary, 'test move');
+  assert.deepEqual(result.architecture.components, []);
+  assert.equal(result.consensusReport.confidence, null);
+});
