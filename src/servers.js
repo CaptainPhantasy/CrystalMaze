@@ -47,14 +47,20 @@ function connect(child) {
     }
   });
 
-  child.on('error', (error) => {
+  let failure;
+  function fail(error) {
+    failure = error;
     for (const settle of pending.values()) settle.reject(error);
     pending.clear();
-  });
+  }
+  child.on('error', fail);
+  child.stdin.on('error', fail);
+  child.once('exit', () => fail(new Error('Shape server exited')));
 
   return {
     request(id, method, params) {
       return new Promise((resolve, reject) => {
+        if (failure) return reject(failure);
         pending.set(id, { resolve, reject });
         child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
       });
@@ -76,7 +82,7 @@ export async function fetchServerAnalogies(problem, options = {}) {
   const entry = serverEntry();
   if (!existsSync(entry)) return null;
 
-  const child = spawn(process.execPath, [entry], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [entry], { stdio: ['pipe', 'pipe', 'ignore'] });
   const link = connect(child);
   const timeout = setTimeout(() => child.kill('SIGKILL'), options.timeoutMs || 10000);
 
